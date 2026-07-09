@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="container-fluid p-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">Saved Reports</h4>
+    <div>
+      <button id="refreshBtn" class="btn btn-sm btn-outline-secondary">Refresh</button>
+      <a class="btn btn-sm btn-outline-primary ms-2" href="{{ url_for('reports_page') }}">Back to Reports</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0" id="savedReportsTable">
+          <thead class="table-light">
+            <tr>
+              <th>Name</th>
+              <th>Type</th>
+              <th>Created By</th>
+              <th>Created At</th>
+              <th>Status</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="savedReportsBody">
+            <tr><td colspan="6" class="text-center py-4 text-muted">No saved reports</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const bodyEl = document.getElementById('savedReportsBody');
+  const refreshBtn = document.getElementById('refreshBtn');
+
+  async function loadSaved() {
+    const res = await fetch('/api/reports/list');
+    const json = await res.json();
+    if (!json.ok) {
+      bodyEl.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Failed to load</td></tr>';
+      return;
+    }
+    const rows = json.reports || [];
+    if (!rows.length) {
+      bodyEl.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No saved reports</td></tr>';
+      return;
+    }
+    bodyEl.innerHTML = '';
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      const createdAt = r.created_at ? new Date(r.created_at).toLocaleString() : '';
+      const fileExists = r.file_path ? true : false;
+      tr.innerHTML = `
+        <td>${r.name}</td>
+        <td>${r.type}</td>
+        <td>${r.created_by || '-'}</td>
+        <td>${createdAt}</td>
+        <td>${r.status || '-'}</td>
+        <td class="text-end">
+          ${fileExists ? `<a class="btn btn-sm btn-success" href="/reports/download/${r.id}">Download</a>` : ''}
+          <button data-id="${r.id}" class="btn btn-sm btn-outline-secondary ms-1 btn-view">View</button>
+        </td>
+      `;
+      bodyEl.appendChild(tr);
+    });
+  }
+
+  refreshBtn.addEventListener('click', loadSaved);
+  bodyEl.addEventListener('click', (e) => {
+    if (e.target.classList.contains('btn-view')) {
+      const id = e.target.dataset.id;
+      alert('Report ID: ' + id);
+    }
+  });
+
+  loadSaved();
+});
+</script>
+{% endblock %}

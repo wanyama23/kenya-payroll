@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block body %}
+<nav id="sidebar" class="sidebar d-flex flex-column">
+  <div class="sidebar-top p-3 d-flex align-items-center">
+    <div class="brand me-2">KePay</div>
+    <button id="sidebarCollapse" class="btn btn-sm btn-outline-light d-md-none ms-auto" aria-label="Toggle menu">☰</button>
+  </div>
+
+  <ul class="nav flex-column px-2">
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}">🏠 Dashboard</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('employees') }}">👥 Employees</a></li>
+    <li class="nav-item"><a class="nav-link active" href="{{ url_for('payroll') }}">🧾 Payroll</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('payslips') }}">📄 Payslips</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('leave_requests') }}">🗓️ Leave</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('reports_page') }}">📊 Reports</a></li>
+  </ul>
+
+  <div class="sidebar-footer mt-auto p-3 small text-white-50">
+    Kenya Payroll Compliant<br>
+    <span class="fw-semibold">PAYE · NSSF · NHIF · SHIF · Housing Levy</span>
+  </div>
+</nav>
+
+<div id="page-content" class="page-content">
+  <header class="py-3 px-3 border-bottom d-flex align-items-center">
+    <div class="d-md-none">
+      <button id="mobileToggle" class="btn btn-outline-primary btn-sm" aria-label="Open menu">☰</button>
+    </div>
+    <h4 class="ms-3 mb-0">Payroll</h4>
+    <div class="ms-auto">
+      <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#newPeriodModal">+ New Period</button>
+    </div>
+  </header>
+
+  <main class="container-fluid p-4">
+    <div class="row g-3">
+      {% for p in periods %}
+      <div class="col-md-4">
+        <div class="card h-100 p-3">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <div class="fw-semibold">{{ p.period_label }}</div>
+              <div class="small text-muted">
+                {% if p.processed_at %}
+                  Processed {{ p.processed_at.strftime('%d %b %Y') }}
+                {% else %}
+                  Not processed
+                {% endif %}
+              </div>
+            </div>
+            <div class="text-end">
+              <span class="badge bg-{{ 'success' if p.status == 'approved' else ('warning' if p.status == 'draft' else 'secondary') }}">{{ p.status|capitalize }}</span>
+            </div>
+          </div>
+
+          <hr>
+
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <div>
+              <div class="small text-muted">Gross Pay</div>
+              <div class="h6">KES {{ "{:,.2f}".format(p.gross_total or 0) }}</div>
+            </div>
+            <div>
+              <div class="small text-muted">Deductions</div>
+              <div class="h6">KES {{ "{:,.2f}".format(p.deductions_total or 0) }}</div>
+            </div>
+            <div>
+              <div class="small text-muted">Net Pay</div>
+              <div class="h6">KES {{ "{:,.2f}".format(p.net_total or 0) }}</div>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center">
+            <div class="small text-muted">{{ p.employee_count or 0 }} employees</div>
+            <div>
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('payslips') }}?period_id={{ p.period_id }}">View Payslips</a>
+              <a class="btn btn-sm btn-success" href="#" onclick="alert('Download individual payslips from the payslips list');">Download</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <div class="col-12">
+        <div class="card p-3 text-center text-muted">No payroll periods found.</div>
+      </div>
+      {% endfor %}
+    </div>
+  </main>
+</div>
+
+<!-- New Period Modal -->
+<div class="modal fade" id="newPeriodModal" tabindex="-1" aria-labelledby="newPeriodLabel" aria-hidden="true">
+  <div class="modal-dialog modal-sm modal-dialog-centered">
+    <div class="modal-content">
+      <form id="newPeriodForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="newPeriodLabel">Create Payroll Period</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body">
+          <div class="mb-2">
+            <label class="form-label">Month</label>
+            <select name="month" class="form-select" required>
+              {% for i, name in months %}
+                <option value="{{ i }}" {% if i == now_month %}selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label">Year</label>
+            <input name="year" type="number" class="form-control" min="2000" value="{{ current_year }}" required>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button id="createPeriodBtn" type="submit" class="btn btn-success btn-sm">Create Period</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('newPeriodForm');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('createPeriodBtn');
+    btn.disabled = true;
+    btn.textContent = 'Creating...';
+    const data = Object.fromEntries(new FormData(form).entries());
+    try {
+      const res = await fetch('{{ url_for("payroll_new") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+        credentials: 'same-origin'
+      });
+      const json = await res.json();
+      if (res.ok && json.ok) {
+        const modalEl = document.getElementById('newPeriodModal');
+        const bsModal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+        bsModal.hide();
+        window.location.reload();
+      } else {
+        alert(json.error || 'Failed to create payroll period.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Server error while creating payroll period.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Create Period';
+    }
+  });
+});
+</script>
+{% endblock %}

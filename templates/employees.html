@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% block body %}
+<nav id="sidebar" class="sidebar d-flex flex-column">
+  <div class="sidebar-top p-3 d-flex align-items-center">
+    <div class="brand me-2">KePay</div>
+    <button id="sidebarCollapse" class="btn btn-sm btn-outline-light d-md-none ms-auto" aria-label="Toggle menu">☰</button>
+  </div>
+
+  <ul class="nav flex-column px-2">
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}">🏠 Dashboard</a></li>
+    <li class="nav-item"><a class="nav-link active" href="{{ url_for('employees') }}">👥 Employees</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('payslips') }}">📄 Payslips</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('payroll') }}">🧾 Payroll</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('leave_requests') }}">🗓️ Leave</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('reports_page') }}">📊 Reports</a></li>
+
+  </ul>
+
+  <div class="sidebar-footer mt-auto p-3 small text-white-50">
+    Kenya Payroll Compliant<br><span class="fw-semibold">PAYE · NSSF · NHIF · SHIF · Housing Levy</span>
+  </div>
+</nav>
+
+<div id="page-content" class="page-content">
+  <header class="py-3 px-3 border-bottom d-flex align-items-center">
+    <div class="d-md-none">
+      <button id="mobileToggle" class="btn btn-outline-primary btn-sm" aria-label="Open menu">☰</button>
+    </div>
+    <h4 class="ms-3 mb-0">Employees</h4>
+    <div class="ms-auto text-muted small">Manage your team</div>
+  </header>
+
+  <main class="container-fluid p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <div>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">+ Add Employee</button>
+      </div>
+
+      <div class="d-flex gap-2">
+        <input id="employeeSearch" class="form-control form-control-sm" placeholder="Search employees..." style="min-width:220px;">
+        <select id="deptFilter" class="form-select form-select-sm" style="width:180px;">
+          <option value="">All departments</option>
+          <option>HR</option>
+          <option>Engineering</option>
+          <option>Finance</option>
+          <option>Sales</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead class="table-light">
+              <tr><th>Employee</th><th>Department</th><th>Position</th><th class="text-end">Actions</th></tr>
+            </thead>
+            <tbody id="employeesTable">
+              {% for e in employees %}
+              <tr>
+                <td>
+                  <div class="fw-semibold">{{ e.first_name }} {{ e.last_name }}</div>
+                  <div class="small text-muted">{{ e.email }}</div>
+                </td>
+                <td class="align-middle">{{ e.department or '—' }}</td>
+                <td class="align-middle">{{ e.position or '—' }}</td>
+                <td class="text-end align-middle">
+                  <a class="btn btn-sm btn-outline-primary" href="{{ url_for('employee_profile', employee_id=e.id) }}">Profile</a>
+                  <!-- <a class="btn btn-sm btn-outline-primary" href="{{ url_for('view_payslip', payslip_id=0) | replace('0', e.id|string) }}">Profile</a> -->
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="text-center py-4 text-muted">No employees found.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Add Employee Modal -->
+<div class="modal fade" id="addEmployeeModal" tabindex="-1" aria-labelledby="addEmployeeLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <form id="addEmployeeForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="addEmployeeLabel">Add New Employee</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">First Name *</label>
+              <input name="first_name" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Last Name *</label>
+              <input name="last_name" class="form-control" required>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Email Address *</label>
+              <input name="email" type="email" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Position *</label>
+              <input name="position" class="form-control" required>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Department</label>
+              <input name="department" class="form-control">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Basic Salary (KES)</label>
+              <input name="basic_salary" type="number" min="0" class="form-control">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Employment Date</label>
+              <input name="employment_date" type="date" class="form-control">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">National ID</label>
+              <input name="national_id" class="form-control">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">KRA PIN</label>
+              <input name="kra_pin" class="form-control">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">NSSF No.</label>
+              <input name="nssf_no" class="form-control">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">NHIF No.</label>
+              <input name="nhif_no" class="form-control">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Bank Name</label>
+              <input name="bank_name" class="form-control">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Bank Account No.</label>
+              <input name="bank_account" class="form-control">
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button id="addEmployeeSubmit" type="submit" class="btn btn-primary">Add Employee</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Client script to submit the modal form -->
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('addEmployeeForm');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('addEmployeeSubmit');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+
+    const data = Object.fromEntries(new FormData(form).entries());
+    // Convert numeric fields
+    if (data.basic_salary) data.basic_salary = Number(data.basic_salary);
+
+    try {
+      const res = await fetch('{{ url_for("add_employee") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+        credentials: 'same-origin'
+      });
+      const json = await res.json();
+      if (res.ok && json.ok) {
+        // close modal and refresh page to show new employee
+        const modalEl = document.getElementById('addEmployeeModal');
+        const bsModal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+        bsModal.hide();
+        window.location.reload();
+      } else {
+        alert(json.error || 'Failed to add employee.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Server error while adding employee.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Add Employee';
+    }
+  });
+
+  // Simple client-side search/filter
+  const search = document.getElementById('employeeSearch');
+  const dept = document.getElementById('deptFilter');
+  function filterTable() {
+    const q = (search.value || '').toLowerCase();
+    const d = (dept.value || '').toLowerCase();
+    document.querySelectorAll('#employeesTable tr').forEach(tr => {
+      const text = tr.textContent.toLowerCase();
+      const show = (!q || text.includes(q)) && (!d || text.includes(d));
+      tr.style.display = show ? '' : 'none';
+    });
+  }
+  search.addEventListener('input', filterTable);
+  dept.addEventListener('change', filterTable);
+});
+</script>
+{% endblock %}

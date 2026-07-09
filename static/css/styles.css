@@ -1,0 +1,55 @@
+/* static/css/styles.css */
+body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+.stat-card { background: #fff; border-radius: 8px; height: 100%; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+.table-responsive { overflow-x:auto; }
+
+/* Sidebar */
+.sidebar {
+  width: 240px;
+  min-height: 100vh;
+  background: linear-gradient(180deg,#0d6efd,#0b5ed7);
+  color: #fff;
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding-top: 8px;
+  z-index: 1030;
+}
+.sidebar .brand { font-weight: 700; font-size: 1.15rem; color: #fff; }
+.sidebar .nav-link { color: rgba(255,255,255,0.95); padding: 10px 12px; border-radius: 6px; margin: 4px 6px; display:block; }
+.sidebar .nav-link:hover, .sidebar .nav-link.active { background: rgba(255,255,255,0.08); color: #fff; }
+.sidebar .sidebar-footer { color: rgba(255,255,255,0.85); font-size: .85rem; }
+
+/* Page content */
+.page-content { margin-left: 240px; transition: margin-left .2s ease; }
+
+/* Small screens: collapse sidebar */
+@media (max-width: 767.98px) {
+  .sidebar { transform: translateX(-100%); transition: transform .25s ease; position: fixed; }
+  .sidebar.open { transform: translateX(0); }
+  .page-content { margin-left: 0; }
+  #sidebarCollapse { display: inline-block; }
+}
+
+/* Chart wrapper */
+.chart-wrapper { height: 220px; min-height: 180px; display:block; padding:6px 8px; }
+.chart-wrapper canvas { width:100% !important; height:100% !important; display:block; }
+
+/* Action cards */
+.action-card { cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); user-select:none; background:#fff; }
+.action-card:focus, .action-card:hover { transform: translateY(-4px); box-shadow: 0 6px 18px rgba(11,83,148,0.12); outline:none; }
+.action-card[aria-disabled="true"] { opacity:0.6; pointer-events:none; transform:none; box-shadow:none; }
+.action-card .spinner { width:18px; height:18px; border:2px solid rgba(0,0,0,0.08); border-top-color: rgba(0,0,0,0.35); border-radius:50%; display:inline-block; vertical-align:middle; margin-left:8px; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Empty state */
+.empty-state { margin:0; padding:10px; color:#6c757d; text-align:center; }
+
+/* Minor */
+.icon { display:inline-block; width:20px; text-align:center; margin-right:8px; }
+
+/* Add employee button spacing */
+.btn-primary { border-radius: 6px; }
+
+/* Modal inputs spacing */
+.modal .form-label { font-weight: 600; font-size: .9rem; }

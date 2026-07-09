@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Employee {{ employee.employee_code or employee.id }}{% endblock %}
+
+{% block body %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+      <h3 class="mb-0">{{ employee.first_name }} {{ employee.last_name }}</h3>
+      <div class="text-muted small">{{ employee.employee_code or '—' }}</div>
+    </div>
+    <div class="text-end">
+      {% if card_url %}
+        <a class="btn btn-outline-secondary me-2" href="{{ card_url }}" target="_blank">Open Employee Card</a>
+        <button class="btn btn-primary" onclick="window.open('{{ card_url }}','_blank').print()">Print Card</button>
+      {% else %}
+        <span class="badge bg-warning text-dark">Card not generated</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <dl class="row mb-0">
+        <dt class="col-sm-3">Email</dt><dd class="col-sm-9">{{ employee.email or '—' }}</dd>
+        <dt class="col-sm-3">Position</dt><dd class="col-sm-9">{{ employee.position or '—' }}</dd>
+        <dt class="col-sm-3">Department</dt><dd class="col-sm-9">{{ employee.department or '—' }}</dd>
+        <dt class="col-sm-3">Basic salary</dt><dd class="col-sm-9">{{ employee.basic_salary or 0 }}</dd>
+        <dt class="col-sm-3">Joined</dt><dd class="col-sm-9">{{ employee.created_at or '—' }}</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div>
+    <a class="btn btn-outline-primary" href="{{ url_for('employees') }}">Back to employees</a>
+  </div>
+</div>
+{% endblock %}

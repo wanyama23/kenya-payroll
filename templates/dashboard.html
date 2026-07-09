@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block body %}
+<nav id="sidebar" class="sidebar d-flex flex-column">
+  <div class="sidebar-top p-3 d-flex align-items-center">
+    <div class="brand me-2">KePay</div>
+    <button id="sidebarCollapse" class="btn btn-sm btn-outline-light d-md-none ms-auto" aria-label="Toggle menu">☰</button>
+  </div>
+  <ul class="nav flex-column px-2">
+    <li class="nav-item"><a class="nav-link active" href="{{ url_for('index') }}">🏠 Dashboard</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('employees') }}">👥 Employees</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('payslips') }}">📄 Payslips</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('payroll') }}">🧾 Payroll</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('leave_requests') }}">🗓️ Leave</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('reports_page') }}">📊 Reports</a></li>
+
+  </ul>
+  <div class="sidebar-footer mt-auto p-3 small text-white-50">
+    Kenya Payroll Compliant<br><span class="fw-semibold">PAYE · NSSF · NHIF · SHIF · Housing Levy</span>
+  </div>
+</nav>
+
+<div id="page-content" class="page-content">
+  <header class="py-3 px-3 border-bottom d-flex align-items-center">
+    <div class="d-md-none">
+      <button id="mobileToggle" class="btn btn-outline-primary btn-sm" aria-label="Open menu">☰</button>
+    </div>
+    <h4 class="ms-3 mb-0">Dashboard</h4>
+    <div class="ms-auto text-muted small">Secure • Kenya compliant</div>
+  </header>
+
+  <main class="container-fluid p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="mb-0">Recent Payslips</h5>
+      <div class="text-muted small">Last payroll: <strong>{{ payslips[0].period_label if payslips else '—' }}</strong></div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="small text-muted">Total Employees</div><div id="statEmployees" class="h5 mb-0">—</div></div></div>
+      <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="small text-muted">Monthly Payroll</div><div id="statPayroll" class="h5 mb-0">KES —</div></div></div>
+      <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="small text-muted">Total Deductions</div><div id="statDeductions" class="h5 mb-0">KES —</div></div></div>
+      <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="small text-muted">Pending Leave</div><div id="statLeave" class="h5 mb-0">—</div></div></div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead class="table-light"><tr><th>Employee</th><th>Period</th><th class="text-end">Gross</th><th class="text-end">Net</th><th class="text-end">Actions</th></tr></thead>
+            <tbody id="payslipRows">
+              {% for p in payslips %}
+              <tr data-deductions="{{ p.get('deductions_csv','') }}">
+                <td><div class="fw-semibold">{{ p.first_name }} {{ p.last_name }}</div><div class="small text-muted">{{ p.employee_code }}</div></td>
+                <td class="align-middle">{{ p.period_label }}</td>
+                <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.gross) }}</td>
+                <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.net_pay) }}</td>
+                <td class="text-end align-middle">
+                  <a class="btn btn-sm btn-outline-primary me-1" href="{{ url_for('view_payslip', payslip_id=p.payslip_id) }}" target="_blank">View</a>
+                  <a class="btn btn-sm btn-success" href="{{ url_for('payslip_pdf', payslip_id=p.payslip_id) }}">Download</a>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="text-center py-4 text-muted">No payslips found.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="card p-3">
+          <h6 class="mb-2">Deduction Breakdown</h6>
+          <div class="chart-wrapper"><canvas id="deductionChart" role="img" aria-label="Deduction breakdown chart"></canvas></div>
+          <p class="empty-state visually-hidden" id="deductionEmpty">No deduction data available</p>
+          <div class="mt-2 small text-muted">Latest payroll period</div>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <div class="card p-3">
+          <h6 class="mb-2">Payroll Trend</h6>
+          <div class="chart-wrapper"><canvas id="payrollTrendChart" role="img" aria-label="Payroll trend chart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action cards -->
+    <div class="row g-3 mb-4" id="actionCards">
+      <div class="col-6 col-md-3">
+        <div class="card action-card h-100 p-3" role="button" tabindex="0" data-action="run-payroll" aria-label="Run Payroll. Process a new period">
+          <div class="d-flex align-items-start"><div class="me-2 display-6">🧾</div><div><div class="fw-semibold">Run Payroll</div><div class="small text-muted">Process a new period</div></div></div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card action-card h-100 p-3" role="button" tabindex="0" data-action="navigate" data-href="{{ url_for('employees') }}" aria-label="Employees. Manage your team">
+          <div class="d-flex align-items-start"><div class="me-2 display-6">👥</div><div><div class="fw-semibold">Employees</div><div class="small text-muted">Manage your team</div></div></div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card action-card h-100 p-3" role="button" tabindex="0" data-action="navigate" data-href="{{ url_for('leave_requests') }}" aria-label="Leave Requests. Review pending requests">
+          <div class="d-flex align-items-start"><div class="me-2 display-6">🗓️</div><div><div class="fw-semibold">Leave Requests</div><div class="small text-muted">Review pending requests</div></div></div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card action-card h-100 p-3" role="button" tabindex="0" data-action="navigate" data-href="{{ url_for('payslips') }}" aria-label="Payslips. View all payslips">
+          <div class="d-flex align-items-start"><div class="me-2 display-6">📄</div><div><div class="fw-semibold">Payslips</div><div class="small text-muted">View all payslips</div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="text-center text-muted small mt-4">KePay — Kenya payroll compliant (PAYE · NSSF · NHIF · SHIF · Housing Levy)</div>
+  </main>
+</div>
+{% endblock %}

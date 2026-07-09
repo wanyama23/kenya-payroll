@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+{% block body %}
+<nav id="sidebar" class="sidebar d-flex flex-column">
+  <div class="sidebar-top p-3 d-flex align-items-center">
+    <div class="brand me-2">KePay</div>
+    <button id="sidebarCollapse" class="btn btn-sm btn-outline-light d-md-none ms-auto" aria-label="Toggle menu">☰</button>
+  </div>
+
+  <ul class="nav flex-column px-2">
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}">🏠 Dashboard</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('employees') }}">👥 Employees</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('payslips') }}">📄 Payslips</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('payroll') }}">🧾 Payroll</a></li>
+    <li class="nav-item"><a class="nav-link active" href="{{ url_for('leave_requests') }}">🗓️ Leave</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('reports_page') }}">📊 Reports</a></li>
+  </ul>
+
+  <div class="sidebar-footer mt-auto p-3 small text-white-50">
+    Kenya Payroll Compliant<br>
+    <span class="fw-semibold">PAYE · NSSF · NHIF · SHIF · Housing Levy</span>
+  </div>
+</nav>
+
+<div id="page-content" class="page-content">
+  <header class="py-3 px-3 border-bottom d-flex align-items-center">
+    <div class="d-md-none">
+      <button id="mobileToggle" class="btn btn-outline-primary btn-sm" aria-label="Open menu">☰</button>
+    </div>
+    <h4 class="ms-3 mb-0">Leave Requests</h4>
+    <div class="ms-auto text-muted small">Review and manage leave</div>
+  </header>
+
+  <main class="container-fluid p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <div class="d-flex gap-2 align-items-center">
+        <input id="globalSearch" class="form-control form-control-sm" placeholder="Search by name or employee id..." style="min-width:260px;">
+        <select id="filterType" class="form-select form-select-sm" style="width:180px;">
+          <option value="">All leave types</option>
+        </select>
+      </div>
+
+      <div>
+        <button id="newRequestBtn" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#leaveModal">+ New Request</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0" id="requestsTable">
+            <thead class="table-light">
+              <tr>
+                <th>Employee</th>
+                <th>Period</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="requestsBody">
+              {% for r in requests %}
+              <tr data-employee="{{ r.employee_id }}" data-type="{{ r.leave_type }}">
+                <td>
+                  <div class="fw-semibold">{{ r.employee_name or ('Employee #' ~ r.employee_id) }}</div>
+                  <div class="small text-muted">ID: {{ r.employee_id }}</div>
+                </td>
+                <td>{{ r.start_date }} — {{ r.end_date }}</td>
+                <td>{{ r.leave_type|capitalize }}</td>
+                <td><span class="badge bg-{{ 'warning' if r.status=='pending' else ('success' if r.status=='approved' else 'secondary') }}">{{ r.status|capitalize }}</span></td>
+                <td class="text-end">
+                  <button class="btn btn-sm btn-outline-primary btn-edit" data-id="{{ r.id }}">Edit</button>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="text-center py-4 text-muted">No leave requests.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Leave Modal -->
+<div class="modal fade" id="leaveModal" tabindex="-1" aria-labelledby="leaveModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <form id="leaveForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="leaveModalLabel">Create Leave Request</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Employee</label>
+              <div class="input-group">
+                <input id="employeeSearchInput" class="form-control" placeholder="Type name or ID and press Enter to lookup">
+                <button id="lookupBtn" class="btn btn-outline-secondary" type="button">Lookup</button>
+              </div>
+              <input type="hidden" name="employee_id" id="employeeId">
+              <div id="employeeInfo" class="small text-muted mt-1"></div>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Leave Type</label>
+              <select id="leaveType" name="leave_type" class="form-select" required></select>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Start Date</label>
+              <input name="start_date" id="startDate" type="date" class="form-control" required>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">End Date</label>
+              <input name="end_date" id="endDate" type="date" class="form-control" required>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Days</label>
+              <input name="days" id="daysInput" type="number" min="1" class="form-control" required>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label">Reason</label>
+              <textarea name="reason" id="reasonInput" class="form-control" rows="3" placeholder="Explain the reason for the leave"></textarea>
+            </div>
+
+            <div class="col-12 d-flex justify-content-between align-items-center">
+              <div class="small text-muted">Use AI Autofill to suggest reason and days based on leave type.</div>
+              <div>
+                <button id="aiAutofillBtn" type="button" class="btn btn-outline-info btn-sm">AI Autofill</button>
+                <button id="submitLeaveBtn" type="submit" class="btn btn-primary btn-sm">Submit Request</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  // Elements
+  const leaveType = document.getElementById('leaveType');
+  const filterType = document.getElementById('filterType');
+  const globalSearch = document.getElementById('globalSearch');
+  const employeeSearchInput = document.getElementById('employeeSearchInput');
+  const lookupBtn = document.getElementById('lookupBtn');
+  const employeeInfo = document.getElementById('employeeInfo');
+  const employeeIdInput = document.getElementById('employeeId');
+  const reasonInput = document.getElementById('reasonInput');
+  const daysInput = document.getElementById('daysInput');
+  const startDate = document.getElementById('startDate');
+  const endDate = document.getElementById('endDate');
+  const aiAutofillBtn = document.getElementById('aiAutofillBtn');
+  const leaveForm = document.getElementById('leaveForm');
+  const requestsBody = document.getElementById('requestsBody');
+
+  // Load leave types from server
+  async function loadLeaveTypes() {
+    try {
+      const res = await fetch('/api/leave/types');
+      const json = await res.json();
+      if (json.ok) {
+        leaveType.innerHTML = '';
+        filterType.innerHTML = '<option value="">All leave types</option>';
+        json.types.forEach(t => {
+          const opt = document.createElement('option'); opt.value = t.id; opt.textContent = t.label;
+          leaveType.appendChild(opt);
+          const opt2 = opt.cloneNode(true);
+          filterType.appendChild(opt2);
+        });
+      }
+    } catch (e) { console.error(e); }
+  }
+  loadLeaveTypes();
+
+  // Simple client-side table filter (search by name or id, and by leave type)
+  function filterTable() {
+    const q = (globalSearch.value || '').toLowerCase().trim();
+    const type = (filterType.value || '').toLowerCase();
+    document.querySelectorAll('#requestsBody tr').forEach(tr => {
+      const text = tr.textContent.toLowerCase();
+      const rowType = (tr.dataset.type || '').toLowerCase();
+      const matchesQ = !q || text.includes(q);
+      const matchesType = !type || rowType === type;
+      tr.style.display = (matchesQ && matchesType) ? '' : 'none';
+    });
+  }
+  globalSearch.addEventListener('input', filterTable);
+  filterType.addEventListener('change', filterTable);
+
+  // Lookup employee by typed name or id (press Enter or click Lookup)
+  async function lookupEmployee() {
+    const q = (employeeSearchInput.value || '').trim();
+    if (!q) return alert('Type employee name or ID to lookup.');
+    // If numeric, treat as id
+    const id = /^\d+$/.test(q) ? Number(q) : null;
+    if (id) {
+      try {
+        const res = await fetch(`/api/employee/${id}`);
+        if (!res.ok) throw new Error('Not found');
+        const json = await res.json();
+        if (json.ok) {
+          const e = json.employee;
+          employeeIdInput.value = e.id;
+          employeeInfo.textContent = `${e.first_name} ${e.last_name} — ${e.position || '—'} (${e.department || '—'})`;
+        }
+      } catch (err) {
+        alert('Employee not found by ID.');
+      }
+      return;
+    }
+
+    // If not numeric, try to find in the currently loaded table rows first
+    const rows = Array.from(document.querySelectorAll('#requestsBody tr'));
+    const found = rows.find(r => r.textContent.toLowerCase().includes(q.toLowerCase()));
+    if (found) {
+      const empId = found.dataset.employee;
+      if (empId) {
+        try {
+          const res = await fetch(`/api/employee/${empId}`);
+          const json = await res.json();
+          if (json.ok) {
+            const e = json.employee;
+            employeeIdInput.value = e.id;
+            employeeInfo.textContent = `${e.first_name} ${e.last_name} — ${e.position || '—'} (${e.department || '—'})`;
+            return;
+          }
+        } catch (err) { /* fallthrough */ }
+      }
+    }
+
+    // As fallback, try server search endpoint (not implemented) — show message
+    alert('No local match found. Please enter employee ID or ensure employee exists.');
+  }
+
+  lookupBtn.addEventListener('click', lookupEmployee);
+  employeeSearchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lookupEmployee(); } });
+
+  // AI Autofill (client-side heuristic suggestions)
+  aiAutofillBtn.addEventListener('click', () => {
+    const type = leaveType.value;
+    if (!type) return alert('Select a leave type first.');
+    // Simple suggestion rules
+    const suggestions = {
+      'annual': { days: 5, reason: 'Annual leave for rest and personal time.' },
+      'sick': { days: 3, reason: 'Sick leave — medical reasons. Will provide certificate if required.' },
+      'maternity': { days: 90, reason: 'Maternity leave as per company policy.' },
+      'paternity': { days: 14, reason: 'Paternity leave following birth of child.' },
+      'compassionate': { days: 3, reason: 'Compassionate leave due to family emergency.' },
+      'unpaid': { days: 7, reason: 'Unpaid leave requested for personal reasons.' },
+      'other': { days: 2, reason: 'Leave requested.' }
+    };
+    const s = suggestions[type] || suggestions['other'];
+    daysInput.value = s.days;
+    reasonInput.value = s.reason;
+    // set sensible start/end defaults: start today, end = start + days -1
+    const today = new Date();
+    const start = today.toISOString().slice(0,10);
+    const endDateObj = new Date(today);
+    endDateObj.setDate(endDateObj.getDate() + Math.max(0, Number(s.days) - 1));
+    startDate.value = start;
+    endDate.value = endDateObj.toISOString().slice(0,10);
+  });
+
+  // Submit leave request
+  leaveForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const payload = {
+      employee_id: Number(employeeIdInput.value || 0),
+      leave_type: leaveType.value,
+      start_date: startDate.value,
+      end_date: endDate.value,
+      days: Number(daysInput.value || 0),
+      reason: reasonInput.value || ''
+    };
+    if (!payload.employee_id) return alert('Please lookup and select an employee first.');
+    try {
+      const res = await fetch('/api/leave/request', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+        credentials: 'same-origin'
+      });
+      const json = await res.json();
+      if (res.ok && json.ok) {
+        // close modal and reload page to show new request
+        const modalEl = document.getElementById('leaveModal');
+        const bsModal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+        bsModal.hide();
+        window.location.reload();
+      } else {
+        alert(json.error || 'Failed to submit leave request.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Server error while submitting leave request.');
+    }
+  });
+
+  // Wire edit buttons (optional)
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.btn-edit');
+    if (!btn) return;
+    const tr = btn.closest('tr');
+    const id = btn.dataset.id;
+    // For now, open modal and prefill employee from row
+    const empId = tr.dataset.employee;
+    if (empId) {
+      fetch(`/api/employee/${empId}`).then(r => r.json()).then(json => {
+        if (json.ok) {
+          const e = json.employee;
+          employeeIdInput.value = e.id;
+          employeeInfo.textContent = `${e.first_name} ${e.last_name} — ${e.position || '—'}`;
+          // open modal
+          const modalEl = document.getElementById('leaveModal');
+          const bsModal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+          bsModal.show();
+        }
+      }).catch(()=>alert('Failed to load employee.'));
+    }
+  });
+});
+</script>
+{% endblock %}

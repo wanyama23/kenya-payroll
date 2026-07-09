@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block body %}
+<nav id="sidebar" class="sidebar d-flex flex-column">
+  <div class="sidebar-top p-3 d-flex align-items-center">
+    <div class="brand me-2">KePay</div>
+    <button id="sidebarCollapse" class="btn btn-sm btn-outline-light d-md-none ms-auto" aria-label="Toggle menu">☰</button>
+  </div>
+
+  <ul class="nav flex-column px-2">
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}">🏠 Dashboard</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('employees') }}">👥 Employees</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('payslips') }}">📄 Payslips</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('payroll') }}">🧾 Payroll</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ url_for('leave_requests') }}">🗓️ Leave</a></li>
+    <li class="nav-item"><a class="nav-link active" href="{{ url_for('reports_page') }}">📊 Reports</a></li>
+  </ul>
+
+  <div class="sidebar-footer mt-auto p-3 small text-white-50">
+    Kenya Payroll Compliant<br>
+    <span class="fw-semibold">PAYE · NSSF · NHIF · SHIF · Housing Levy</span>
+  </div>
+</nav>
+
+<div id="page-content" class="page-content">
+  <header class="py-3 px-3 border-bottom d-flex align-items-center">
+    <div class="d-md-none">
+      <button id="mobileToggle" class="btn btn-outline-primary btn-sm" aria-label="Open menu">☰</button>
+    </div>
+    <h4 class="ms-3 mb-0">Reports</h4>
+    <div class="ms-auto text-muted small">Summary and exports</div>
+  </header>
+
+  <main class="container-fluid p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="mb-0">Reports</h5>
+      <div>
+        <button id="refreshBtn" class="btn btn-sm btn-outline-secondary">Refresh</button>
+        <a id="exportCsv" class="btn btn-sm btn-success ms-2">Export CSV</a>
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-md-3">
+        <div class="card p-3">
+          <div class="small text-muted">Headcount</div>
+          <div id="headcount" class="h4">—</div>
+        </div>
+      </div>
+      <div class="col-md-9">
+        <div class="card p-3">
+          <canvas id="payrollChart" height="120"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="d-flex gap-2 mb-2">
+          <input id="q" class="form-control form-control-sm" placeholder="Search employee code or name">
+          <select id="periodFilter" class="form-select form-select-sm" style="width:220px;">
+            <option value="">All periods</option>
+          </select>
+          <button id="searchBtn" class="btn btn-sm btn-primary">Search</button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-hover" id="reportTable">
+            <thead class="table-light">
+              <tr>
+                <th>Employee</th>
+                <th>Period</th>
+                <th class="text-end">Gross</th>
+                <th class="text-end">Net</th>
+              </tr>
+            </thead>
+            <tbody id="reportBody">
+              <tr><td colspan="4" class="text-center text-muted py-4">No data</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const headcountEl = document.getElementById('headcount');
+  const payrollChartCtx = document.getElementById('payrollChart').getContext('2d');
+  const reportBody = document.getElementById('reportBody');
+  const periodFilter = document.getElementById('periodFilter');
+  const qInput = document.getElementById('q');
+  const exportCsv = document.getElementById('exportCsv');
+
+  let payrollChart;
+
+  async function loadSummary() {
+    const res = await fetch('/api/reports/summary');
+    const json = await res.json();
+    if (!json.ok) return;
+    headcountEl.textContent = json.headcount || 0;
+
+    const labels = (json.payroll_by_period || []).map(p => p.period_label).reverse();
+    const gross = (json.payroll_by_period || []).map(p => Number(p.gross_total || 0)).reverse();
+    const net = (json.payroll_by_period || []).map(p => Number(p.net_total || 0)).reverse();
+
+    if (payrollChart) payrollChart.destroy();
+    payrollChart = new Chart(payrollChartCtx, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Gross', data: gross, backgroundColor: 'rgba(54,162,235,0.6)' },
+          { label: 'Net', data: net, backgroundColor: 'rgba(75,192,192,0.6)' }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+
+    await loadPeriods();
+  }
+
+  async function loadPeriods() {
+    const res = await fetch('/api/periods');
+    const json = await res.json();
+    if (!json.ok) return;
+    periodFilter.innerHTML = '<option value="">All periods</option>';
+    json.periods.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.period_label;
+      periodFilter.appendChild(opt);
+    });
+  }
+
+  async function loadTable() {
+    const q = qInput.value.trim();
+    const period_id = periodFilter.value;
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (period_id) params.set('period_id', period_id);
+    const res = await fetch('/api/reports/payslips?' + params.toString());
+    const json = await res.json();
+    if (!json.ok) {
+      reportBody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">Failed to load</td></tr>';
+      return;
+    }
+    const rows = json.results || [];
+    if (!rows.length) {
+      reportBody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">No results</td></tr>';
+      return;
+    }
+    reportBody.innerHTML = '';
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${r.employee_code} — ${r.first_name} ${r.last_name}</td>
+        <td>${r.period_label || ''}</td>
+        <td class="text-end">KES ${Number(r.gross || 0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+        <td class="text-end">KES ${Number(r.net_pay || 0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+      `;
+      reportBody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('searchBtn').addEventListener('click', loadTable);
+  document.getElementById('refreshBtn').addEventListener('click', () => { loadSummary(); loadTable(); });
+  exportCsv.addEventListener('click', () => {
+    const q = qInput.value.trim();
+    const period_id = periodFilter.value;
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (period_id) params.set('period_id', period_id);
+    window.location = '/api/reports/payslips/csv?' + params.toString();
+  });
+
+  loadSummary();
+  loadTable();
+});
+</script>
+{% endblock %}
