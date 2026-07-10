@@ -24,7 +24,7 @@
 <div id="page-content" class="page-content">
   <header class="py-3 px-3 border-bottom d-flex align-items-center">
     <h4 class="ms-3 mb-0">Payslips</h4>
-    <div class="ms-auto text-muted small">Total payslips: <strong id="payslipCount">{{ payslip_count or 0 }}</strong></div>
+    <div class="ms-auto text-muted small">Total payslips: <strong id="payslipCount">{{ payslip_count or (payslips|length) }}</strong></div>
   </header>
 
   <main class="container-fluid p-4">
@@ -45,56 +45,93 @@
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-body p-0">
-        <div class="table-responsive">
-          <table class="table table-hover mb-0" id="payslipsTable">
-            <thead class="table-light">
-              <tr>
-                <th>Employee</th>
-                <th>Period</th>
-                <th class="text-end">Gross Pay (KES)</th>
-                <th class="text-end">PAYE (KES)</th>
-                <th class="text-end">SHIF (KES)</th>
-                <th class="text-end">NSSF (KES)</th>
-                <th class="text-end">Housing Levy (KES)</th>
-                <th class="text-end">Net Pay (KES)</th>
-                <th class="text-end">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="payslipsBody">
-              {% if payslips %}
-                {% for p in payslips %}
-                <tr data-employee="{{ p.employee_code }}" data-period="{{ p.period_label }}">
-                  <td>
-                    <div class="fw-semibold">{{ p.first_name }} {{ p.last_name }}</div>
-                    <div class="small text-muted">{{ p.employee_code }} · {{ p.department or '' }}</div>
-                  </td>
-                  <td class="align-middle">{{ p.period_label }}</td>
-                  <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.gross or 0) }}</td>
-                  <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.paye or 0) }}</td>
-                  <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.shif or 0) }}</td>
-                  <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.nssf or 0) }}</td>
-                  <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.housing_levy or 0) }}</td>
-                  <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.net_pay or 0) }}</td>
-                  <td class="text-end align-middle">
-                    <a class="btn btn-sm btn-outline-primary me-1" href="{{ url_for('view_payslip', payslip_id=p.payslip_id) }}" target="_blank">View</a>
-                    <a class="btn btn-sm btn-success" href="{{ url_for('payslip_pdf', payslip_id=p.payslip_id) }}">Download</a>
-                  </td>
-                </tr>
-                {% endfor %}
+    <div class="row g-3">
+      <div class="col-lg-8">
+        <div class="card">
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-hover mb-0" id="payslipsTable">
+                <thead class="table-light">
+                  <tr>
+                    <th>Employee</th>
+                    <th>Period</th>
+                    <th class="text-end">Gross Pay (KES)</th>
+                    <th class="text-end">PAYE (KES)</th>
+                    <th class="text-end">SHIF (KES)</th>
+                    <th class="text-end">NSSF (KES)</th>
+                    <th class="text-end">Housing Levy (KES)</th>
+                    <th class="text-end">Net Pay (KES)</th>
+                    <th class="text-end">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="payslipsBody">
+                  {% if payslips %}
+                    {% for p in payslips %}
+                    <tr data-employee="{{ p.employee_code }}" data-period="{{ p.period_label }}">
+                      <td>
+                        <div class="fw-semibold">{{ p.first_name }} {{ p.last_name }}</div>
+                        <div class="small text-muted">{{ p.employee_code }} · {{ p.department or '' }}</div>
+                      </td>
+                      <td class="align-middle">{{ p.period_label }}</td>
+                      <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.gross or 0) }}</td>
+                      <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.paye or 0) }}</td>
+                      <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.shif or 0) }}</td>
+                      <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.nssf or 0) }}</td>
+                      <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.housing_levy or 0) }}</td>
+                      <td class="text-end align-middle">KES {{ "{:,.2f}".format(p.net_pay or 0) }}</td>
+                      <td class="text-end align-middle">
+                        <a class="btn btn-sm btn-outline-primary me-1" href="{{ url_for('view_payslip', payslip_id=p.payslip_id) }}" target="_blank">View</a>
+                        <a class="btn btn-sm btn-success" href="{{ url_for('payslip_pdf', payslip_id=p.payslip_id) }}">Download</a>
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  {% else %}
+                    <tr><td colspan="9" class="text-center py-4 text-muted">No payslips found.</td></tr>
+                  {% endif %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="card mb-3">
+          <div class="card-header">Recent employees</div>
+          <div class="card-body p-2">
+            <ul class="list-unstyled mb-0">
+              {% for emp in recent_employees %}
+                <li class="py-1 border-bottom">
+                  <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                      <div class="fw-semibold">{{ emp.first_name }} {{ emp.last_name }}</div>
+                      <div class="small text-muted">{{ emp.employee_code }} · {{ emp.department or '-' }}</div>
+                      <div class="small text-muted">{{ emp.position or '' }}</div>
+                    </div>
+                    <div class="text-end small">
+                      <div class="text-muted">{{ emp.created_at|default('') }}</div>
+                    </div>
+                  </div>
+                </li>
               {% else %}
-                <tr><td colspan="9" class="text-center py-4 text-muted">No payslips found.</td></tr>
-              {% endif %}
-            </tbody>
-          </table>
+                <li class="text-muted py-2">No recent employees</li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">Quick actions</div>
+          <div class="card-body">
+            <a href="{{ url_for('employees') }}" class="btn btn-sm btn-outline-primary w-100 mb-2">Manage Employees</a>
+            <a href="{{ url_for('payroll') }}" class="btn btn-sm btn-outline-secondary w-100">Run Payroll</a>
+          </div>
         </div>
       </div>
     </div>
   </main>
 </div>
 
-<!-- Generate Payslips Modal (unchanged) -->
 <div class="modal fade" id="generateModal" tabindex="-1" aria-labelledby="generateLabel" aria-hidden="true">
   <div class="modal-dialog modal-sm modal-dialog-centered">
     <div class="modal-content">
@@ -138,8 +175,6 @@ document.addEventListener('DOMContentLoaded', () => {
   function formatKES(n) {
     return 'KES ' + Number(n || 0).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
   }
-
-  // client-side filter for rendered rows
   function clientFilter() {
     const q = (search.value || '').toLowerCase().trim();
     const period = (periodFilter.value || '').toLowerCase();
@@ -150,14 +185,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const matchesPeriod = !period || rowPeriod === period;
       tr.style.display = (matchesQ && matchesPeriod) ? '' : 'none';
     });
-    // update visible count
     const visible = Array.from(document.querySelectorAll('#payslipsBody tr')).filter(tr => tr.style.display !== 'none').length;
     payslipCountEl.textContent = visible;
   }
   search.addEventListener('input', clientFilter);
   periodFilter.addEventListener('change', clientFilter);
 
-  // server-side refresh (keeps UI identical to photo)
   refreshBtn.addEventListener('click', async (e) => {
     e.preventDefault();
     try {
@@ -203,7 +236,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // initial client filter to set count
   clientFilter();
 });
 </script>

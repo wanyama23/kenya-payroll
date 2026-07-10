@@ -1,23 +1,210 @@
+{# templates/payslip.html #}
 <!doctype html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Payslip</title>
-  <link href="{{ url_for('static', filename='css/styles.css') }}" rel="stylesheet">
+  <title>Payslip {{ payslip.payslip_ref or payslip.employee_code or 'payslip' }}</title>
   <style>
-    body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial; padding:20px; }
-    .payslip { max-width:700px; margin:0 auto; border:1px solid #eee; padding:20px; }
-    .row { display:flex; justify-content:space-between; margin-bottom:8px; }
+    /* Page */
+    @page { size: A4; margin: 20mm; }
+    body { font-family: "Helvetica Neue", Arial, sans-serif; color: #222; font-size: 12px; line-height: 1.35; }
+    .container { width: 100%; max-width: 800px; margin: 0 auto; }
+
+    /* Header */
+    .header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+    .company { font-size:18px; font-weight:700; }
+    .company small { display:block; font-weight:400; color:#666; font-size:11px; margin-top:4px; }
+
+    /* Employee / meta */
+    .meta { display:flex; justify-content:space-between; gap:12px; margin-bottom:14px; }
+    .block { background:#fafafa; padding:10px; border:1px solid #eee; border-radius:4px; width:48%; }
+    .block h6 { margin:0 0 6px 0; font-size:12px; color:#333; }
+    .small { font-size:11px; color:#666; }
+
+    /* Tables */
+    table { width:100%; border-collapse:collapse; margin-bottom:10px; }
+    th, td { padding:8px 6px; border-bottom:1px solid #eee; text-align:left; vertical-align:middle; }
+    th { background:#f5f7fa; font-weight:700; font-size:12px; color:#333; }
+    .right { text-align:right; }
+    .muted { color:#666; font-size:11px; }
+
+    /* Totals */
+    .totals { font-weight:700; background:#f7f7f7; }
+    .net { font-size:16px; font-weight:800; color:#0b6; }
+
+    /* Footer */
+    .footer { margin-top:18px; font-size:11px; color:#666; }
+    .sign { margin-top:18px; display:flex; justify-content:space-between; gap:12px; }
+    .sign .sig-box { width:48%; text-align:left; padding-top:28px; border-top:1px solid #ddd; color:#333; font-size:12px; }
   </style>
 </head>
 <body>
-  <div class="payslip">
-    <h3>Payslip — {{ payslip.employee_code }}</h3>
-    <div class="row"><div>Employee</div><div>{{ payslip.first_name }} {{ payslip.last_name }}</div></div>
-    <div class="row"><div>Period</div><div>{{ payslip.period_label }}</div></div>
-    <div class="row"><div>Gross</div><div>KES {{ "{:,.2f}".format(payslip.gross) }}</div></div>
-    <div class="row"><div>Net</div><div>KES {{ "{:,.2f}".format(payslip.net_pay) }}</div></div>
-    <div class="small text-muted">Generated: {{ payslip.created_at }}</div>
+  <div class="container">
+    <div class="header">
+      <div>
+        <div class="company">{{ company.name or "Company Name" }}</div>
+        <div class="small">{{ company.address or "" }} {{ company.contact or "" }}</div>
+        <div class="small">Employer PIN: {{ company.tax_pin or "" }}</div>
+      </div>
+      <div class="small right">
+        <div>Payslip No: <strong>{{ payslip.payslip_ref or payslip.id or '' }}</strong></div>
+        <div>Pay Date: <strong>{{ payslip.pay_date or payslip.created_at or '' }}</strong></div>
+        <div>Period: <strong>{{ payslip.period_label or '' }}</strong></div>
+      </div>
+    </div>
+
+    <div class="meta">
+      <div class="block">
+        <h6>Employee</h6>
+        <div><strong>{{ payslip.first_name }} {{ payslip.last_name }}</strong></div>
+        <div class="muted">{{ payslip.employee_code }}</div>
+        <div class="small">Department: {{ payslip.department or '-' }}</div>
+        <div class="small">Position: {{ payslip.position or '-' }}</div>
+        <div class="small">Tax PIN: {{ payslip.tax_pin or '' }}</div>
+      </div>
+
+      <div class="block">
+        <h6>Payment details</h6>
+        <div class="small">Payment method: <strong>{{ payslip.payment_method or 'Bank' }}</strong></div>
+        <div class="small">Bank: {{ payslip.bank_name or '-' }}</div>
+        <div class="small">Account: {{ payslip.bank_account or '-' }}</div>
+        <div class="small">Payment reference: {{ payslip.payment_ref or '-' }}</div>
+        <div class="small">Prepared by: {{ payslip.prepared_by or '-' }}</div>
+      </div>
+    </div>
+
+    <!-- Earnings -->
+    <div>
+      <table>
+        <thead>
+          <tr><th>Earnings</th><th class="right">Amount (KES)</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Basic salary</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.gross or payslip.basic or 0.0) }}</td>
+          </tr>
+
+          {# Optional: itemised earnings list (allowances, overtime, bonus) #}
+          {% for e in (payslip.earnings or []) %}
+          <tr>
+            <td>{{ e.label }}</td>
+            <td class="right">KES {{ "{:,.2f}".format(e.amount or 0.0) }}</td>
+          </tr>
+          {% endfor %}
+
+          <tr class="totals">
+            <td>Total earnings</td>
+            <td class="right">KES {{ "{:,.2f}".format((payslip.gross or payslip.basic or 0.0) + (payslip.earnings_total or 0.0)) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Deductions -->
+    <div>
+      <table>
+        <thead>
+          <tr><th>Deductions</th><th class="right">Amount (KES)</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>PAYE</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.paye or 0.0) }}</td>
+          </tr>
+          <tr>
+            <td>SHIF</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.shif or 0.0) }}</td>
+          </tr>
+          <tr>
+            <td>NSSF (employee)</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.nssf or 0.0) }}</td>
+          </tr>
+          <tr>
+            <td>Housing Levy</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.housing_levy or 0.0) }}</td>
+          </tr>
+
+          {# Optional: other deductions list (loans, advances, union) #}
+          {% for d in (payslip.other_deductions or []) %}
+          <tr>
+            <td>{{ d.label }}</td>
+            <td class="right">KES {{ "{:,.2f}".format(d.amount or 0.0) }}</td>
+          </tr>
+          {% endfor %}
+
+          <tr class="totals">
+            <td>Total deductions</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.total_deductions or ( (payslip.paye or 0.0) + (payslip.shif or 0.0) + (payslip.nssf or 0.0) + (payslip.housing_levy or 0.0) + (payslip.other_deductions_total or 0.0) )) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Employer contributions and summary -->
+    <div>
+      <table>
+        <thead>
+          <tr><th>Employer contributions</th><th class="right">Amount (KES)</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Employer NSSF</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.employer_nssf or 0.0) }}</td>
+          </tr>
+          <tr>
+            <td>Employer Housing Levy</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.employer_housing_levy or 0.0) }}</td>
+          </tr>
+          <tr>
+            <td>Employer pension / benefits</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.employer_pension or 0.0) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Net pay and YTD -->
+    <div>
+      <table>
+        <tbody>
+          <tr class="totals">
+            <td>Net pay</td>
+            <td class="right net">KES {{ "{:,.2f}".format(payslip.net_pay or 0.0) }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table>
+        <thead>
+          <tr><th>Year to date totals</th><th class="right">KES</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>YTD Gross</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.ytd_gross or 0.0) }}</td>
+          </tr>
+          <tr>
+            <td>YTD PAYE</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.ytd_paye or 0.0) }}</td>
+          </tr>
+          <tr>
+            <td>YTD Net</td>
+            <td class="right">KES {{ "{:,.2f}".format(payslip.ytd_net or 0.0) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="sign">
+      <div class="sig-box">Prepared by: {{ payslip.prepared_by or company.hr_contact or '' }}</div>
+      <div class="sig-box">Approved by: {{ payslip.approved_by or '' }}</div>
+    </div>
+
+    <div class="footer">
+      <div class="small">Notes: {{ payslip.notes or 'This is a computer generated payslip. Keep for your records.' }}</div>
+      <div class="small">Company contact: {{ company.contact or '' }} · Employer PIN: {{ company.tax_pin or '' }}</div>
+    </div>
   </div>
 </body>
 </html>

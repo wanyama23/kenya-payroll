@@ -65,6 +65,7 @@ import sqlite3
 import logging
 from io import BytesIO
 from datetime import datetime, timedelta
+import threading
 
 from dotenv import load_dotenv
 from flask import Flask, render_template, request, send_file, abort, jsonify, url_for, redirect, flash, g
@@ -156,6 +157,15 @@ def close_sqlite_conn(exc):
         except Exception:
             pass
 
+
+# app.py (near top, after app = Flask(__name__))
+app.config["COMPANY_NAME"] = "My Company Ltd"
+app.config["COMPANY_ADDRESS"] = "123 Nairobi Rd, Nairobi"
+app.config["COMPANY_CONTACT"] = "+254 700 000000"
+app.config["COMPANY_TAX_PIN"] = "P123456789A"
+app.config["COMPANY_HR_CONTACT"] = "HR Dept"
+
+
 # --- Unified get_conn dispatcher ---
 def get_conn():
     """
@@ -217,15 +227,23 @@ def test_db():
 
 
 
-# --- Add near top of app.py ---
+# --- Updated add_employee route: integrates email + card generation ---
+# --- Imports (add these near the top of app.py) ---
 import os
-import smtplib
+import json
+import sqlite3
 import threading
+import smtplib
 from io import BytesIO
 from email.message import EmailMessage
-from flask import render_template_string, url_for
+from datetime import datetime
+from flask import Flask, render_template_string, url_for
+app = Flask(__name__)
 
-# Email / PDF configuration (set via env vars)
+# If you use WeasyPrint for PDF generation, ensure it's imported
+from weasyprint import HTML
+
+# --- SMTP / email configuration (set via env vars) ---
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
 SMTP_USER = os.getenv("SMTP_USER", "")
@@ -233,52 +251,58 @@ SMTP_PASS = os.getenv("SMTP_PASS", "")
 EMAIL_FROM = os.getenv("EMAIL_FROM", SMTP_USER or "no-reply@example.com")
 SEND_EMAILS = os.getenv("SEND_EMAILS", "true").lower() in ("1", "true", "yes")
 
-# Helper: send welcome email (runs in background thread)
+# --- Helper: send welcome email (safe, logs errors) ---
 def send_welcome_email(employee):
     """
-    Send a simple welcome email to the new employee.
-    `employee` is a dict with keys: first_name, last_name, email, employee_code.
+    Send a welcome email to the new employee.
+    `employee` is a dict with keys: first_name, last_name, email, employee_code, position.
     """
     to_addr = employee.get("email")
     if not to_addr:
-        logger.warning("No email address for employee %s; skipping email", employee.get("employee_code"))
+        app.logger.warning("No email for %s; skipping welcome email", employee.get("employee_code"))
         return False
+
     subject = f"Welcome to the Company, {employee.get('first_name')}"
     body = f"""Hello {employee.get('first_name')} {employee.get('last_name')},
 
-Welcome to the team. Your employee code is {employee.get('employee_code')}.
-You can log in to the payroll portal to view payslips and other details.
+Congratulations — you have been hired for the position of {employee.get('position') or 'your role'}.
+Your employee code is {employee.get('employee_code')}. Please keep this for your records.
 
 Regards
 HR Team
 """
+    html_body = (
+        f"<p>Hello <strong>{employee.get('first_name')} {employee.get('last_name')}</strong>,</p>"
+        f"<p>Congratulations — you have been hired for the position of <strong>{employee.get('position') or 'your role'}</strong>.</p>"
+        f"<p>Your employee code is <strong>{employee.get('employee_code')}</strong>.</p>"
+        f"<p>Regards<br>HR Team</p>"
+    )
+
     try:
         msg = EmailMessage()
         msg["From"] = EMAIL_FROM
         msg["To"] = to_addr
         msg["Subject"] = subject
         msg.set_content(body)
-        msg.add_alternative(
-            f"<p>Hello <strong>{employee.get('first_name')} {employee.get('last_name')}</strong>,</p>"
-            f"<p>Welcome to the team. Your employee code is <strong>{employee.get('employee_code')}</strong>.</p>"
-            f"<p>Regards<br>HR Team</p>",
-            subtype="html",
-        )
+        msg.add_alternative(html_body, subtype="html")
+
         if not SEND_EMAILS:
-            logger.info("SEND_EMAILS disabled; skipping sending email to %s", to_addr)
+            app.logger.info("SEND_EMAILS disabled; skipping sending email to %s", to_addr)
             return True
+
         with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as s:
             s.starttls()
             if SMTP_USER and SMTP_PASS:
                 s.login(SMTP_USER, SMTP_PASS)
             s.send_message(msg)
-        logger.info("Welcome email sent to %s", to_addr)
+
+        app.logger.info("Welcome email sent to %s", to_addr)
         return True
     except Exception as e:
-        logger.exception("Failed to send welcome email to %s: %s", to_addr, e)
+        app.logger.exception("Failed to send welcome email to %s: %s", to_addr, e)
         return False
 
-# Helper: render employee card HTML (used for PDF)
+# --- Helper: render employee card HTML and generate PDF bytes ---
 def render_employee_card_html(employee):
     tpl = """
     <!doctype html>
@@ -314,14 +338,12 @@ def render_employee_card_html(employee):
     """
     return render_template_string(tpl, **employee)
 
-# Helper: generate PDF bytes for employee card using WeasyPrint
 def generate_employee_card_pdf_bytes(employee):
     html = render_employee_card_html(employee)
     pdf_io = BytesIO()
     HTML(string=html).write_pdf(pdf_io)
     pdf_io.seek(0)
     return pdf_io.read()
-
 
 
 @app.route("/")
@@ -405,7 +427,9 @@ def next_employee_code():
 
 # Add these imports near the top of your app.py (if not already present)
 
-# --- Updated add_employee route: integrates email + card generation ---
+
+
+# --- Complete add_employee route (replace your existing route with this) ---
 @app.route("/employees/add", methods=["POST"])
 def add_employee():
     """
@@ -451,7 +475,7 @@ def add_employee():
     try:
         conn = get_conn()
     except RuntimeError as e:
-        logger.error("DB not available when adding employee: %s", e)
+        app.logger.error("DB not available when adding employee: %s", e)
         return jsonify({"ok": False, "error": "Database not available. Contact admin."}), 503
 
     # If no employee_code provided, generate one server-side (transactional)
@@ -473,7 +497,7 @@ def add_employee():
                 next_seq = max_id + 1
                 employee_code = f"EMP-{datetime.utcnow().year}-{next_seq:05d}"
         except Exception as e:
-            logger.exception("Failed to generate employee_code: %s", e)
+            app.logger.exception("Failed to generate employee_code: %s", e)
             try:
                 if DB_TYPE == "sqlite":
                     conn.rollback()
@@ -487,6 +511,7 @@ def add_employee():
             return jsonify({"ok": False, "error": "Failed to generate employee code"}), 500
 
     try:
+        # Insert employee
         if DB_TYPE == "sqlite":
             cur = conn.cursor()
             cur.execute(
@@ -530,7 +555,7 @@ def add_employee():
             cur.close()
             conn.close()
 
-        # Build employee dict for email and card generation
+        # --- after successful insert and commit ---
         employee = {
             "id": new_id,
             "employee_code": employee_code,
@@ -542,34 +567,31 @@ def add_employee():
             "basic_salary": basic_salary,
         }
 
-        # Generate employee card PDF synchronously (so we can return card_url)
+        # Send welcome email in background so request returns quickly
+        try:
+            threading.Thread(target=send_welcome_email, args=(employee,), daemon=True).start()
+        except Exception:
+            app.logger.exception("Failed to start background email thread for %s", employee_code)
+
+        # Optional: generate employee card PDF synchronously (or spawn background task)
         try:
             pdf_bytes = generate_employee_card_pdf_bytes(employee)
             card_path = os.path.join(app.static_folder or "static", "cards")
             os.makedirs(card_path, exist_ok=True)
             filename = f"employee_card_{employee_code}.pdf"
-            file_path = os.path.join(card_path, filename)
-            with open(file_path, "wb") as f:
+            with open(os.path.join(card_path, filename), "wb") as f:
                 f.write(pdf_bytes)
             card_url = url_for("static", filename=f"cards/{filename}")
         except Exception:
-            logger.exception("Failed to generate employee card for %s", employee.get("employee_code"))
+            app.logger.exception("Failed to generate employee card for %s", employee_code)
             card_url = None
 
-        # Send welcome email in background thread to avoid blocking response
-        def _bg_email(emp):
-            try:
-                send_welcome_email(emp)
-            except Exception:
-                logger.exception("Background email failed for %s", emp.get("employee_code"))
-
-        threading.Thread(target=_bg_email, args=(employee,), daemon=True).start()
-
-        logger.info("Added employee id=%s code=%s", new_id, employee_code)
+        # Return response including optional card URL
+        app.logger.info("Added employee id=%s code=%s", new_id, employee_code)
         return jsonify({"ok": True, "id": new_id, "employee_code": employee_code, "card_url": card_url}), 201
 
     except Exception as exc:
-        logger.exception("Failed to add employee: %s", exc)
+        app.logger.exception("Failed to add employee: %s", exc)
         # handle unique constraint on employee_code
         is_integrity = False
         if isinstance(exc, sqlite3.IntegrityError):
@@ -719,17 +741,94 @@ def leave_requests():
     return render_template("leave_requests.html", requests=rows)
 
 
-from flask import render_template, request
-# make sure get_conn(), logger are defined in app.py already
+# from flask import render_template, request
+# # make sure get_conn(), logger are defined in app.py already
+
+# @app.route("/payslips")
+# def payslips():
+#     """
+#     Render payslips page and pass `payslips` and `periods_list` to the template.
+#     Works with both sqlite and mysql.
+#     """
+#     payslips = []
+#     periods_list = []
+#     try:
+#         conn = get_conn()
+
+#         # create cursor appropriate for backend
+#         if DB_TYPE == "sqlite":
+#             cur = conn.cursor()
+#         else:
+#             cur = conn.cursor(dictionary=True)
+
+#         # 1) Load recent payslips (adjust LIMIT as needed)
+#         cur.execute(
+#             """
+#             SELECT p.id AS payslip_id,
+#                    p.employee_id,
+#                    e.employee_code,
+#                    e.first_name,
+#                    e.last_name,
+#                    e.email,
+#                    e.department,
+#                    p.gross,
+#                    p.net_pay,
+#                    pp.period_label,
+#                    p.created_at
+#             FROM payslips p
+#             JOIN employees e ON p.employee_id = e.id
+#             LEFT JOIN payroll_periods pp ON p.payroll_period_id = pp.id
+#             ORDER BY p.created_at DESC
+#             LIMIT 500
+#             """
+#         )
+#         rows = cur.fetchall() or []
+#         if DB_TYPE == "sqlite":
+#             payslips = [dict(r) for r in rows]
+#         else:
+#             payslips = rows
+
+#         # 2) Load payroll periods for the dropdown
+#         cur.execute(
+#             """
+#             SELECT id, period_label, period_start
+#             FROM payroll_periods
+#             ORDER BY period_start DESC
+#             LIMIT 200
+#             """
+#         )
+#         rows = cur.fetchall() or []
+#         if DB_TYPE == "sqlite":
+#             periods_list = [dict(r) for r in rows]
+#         else:
+#             periods_list = rows
+
+#         # close cursor and connection for MySQL; sqlite connection is request-scoped
+#         cur.close()
+#         if DB_TYPE != "sqlite":
+#             conn.close()
+
+#     except Exception as e:
+#         logger.exception("Error fetching payslips or periods: %s", e)
+#         # keep payslips and periods_list as empty lists on error
+
+#     return render_template("payslips.html", payslips=payslips, periods_list=periods_list)
+
+
+
+from flask import render_template, request, abort
+# ensure get_conn(), DB_TYPE, and logger are defined elsewhere in app.py
 
 @app.route("/payslips")
 def payslips():
     """
-    Render payslips page and pass `payslips` and `periods_list` to the template.
+    Render payslips page and pass `payslips`, `periods_list`, and `recent_employees` to the template.
     Works with both sqlite and mysql.
     """
     payslips = []
     periods_list = []
+    recent_employees = []
+
     try:
         conn = get_conn()
 
@@ -761,10 +860,7 @@ def payslips():
             """
         )
         rows = cur.fetchall() or []
-        if DB_TYPE == "sqlite":
-            payslips = [dict(r) for r in rows]
-        else:
-            payslips = rows
+        payslips = [dict(r) for r in rows] if DB_TYPE == "sqlite" else rows
 
         # 2) Load payroll periods for the dropdown
         cur.execute(
@@ -776,21 +872,35 @@ def payslips():
             """
         )
         rows = cur.fetchall() or []
-        if DB_TYPE == "sqlite":
-            periods_list = [dict(r) for r in rows]
-        else:
-            periods_list = rows
+        periods_list = [dict(r) for r in rows] if DB_TYPE == "sqlite" else rows
 
-        # close cursor and connection for MySQL; sqlite connection is request-scoped
+        # 3) Load recent employees (so newly added employees are visible even before payslips exist)
+        cur.execute(
+            """
+            SELECT id, employee_code, first_name, last_name, email, department, position, created_at
+            FROM employees
+            ORDER BY id DESC
+            LIMIT 20
+            """
+        )
+        rows = cur.fetchall() or []
+        recent_employees = [dict(r) for r in rows] if DB_TYPE == "sqlite" else rows
+
+        # cleanup
         cur.close()
         if DB_TYPE != "sqlite":
             conn.close()
 
     except Exception as e:
-        logger.exception("Error fetching payslips or periods: %s", e)
-        # keep payslips and periods_list as empty lists on error
+        logger.exception("Error fetching payslips, periods or recent employees: %s", e)
+        # keep lists empty on error
 
-    return render_template("payslips.html", payslips=payslips, periods_list=periods_list)
+    return render_template(
+        "payslips.html",
+        payslips=payslips,
+        periods_list=periods_list,
+        recent_employees=recent_employees,
+    )
 
 
 @app.route("/payslip/<int:payslip_id>")
@@ -804,20 +914,131 @@ def view_payslip(payslip_id):
     return render_template("payslip.html", payslip=payslip)
 
 
+from io import BytesIO
+from flask import render_template, request, send_file, abort, current_app
+from weasyprint import HTML
+
 @app.route("/payslip/<int:payslip_id>/pdf")
 def payslip_pdf(payslip_id):
-    """Generate PDF from payslip HTML and return as attachment."""
     payslip = _fetch_payslip(payslip_id)
     if not payslip:
         abort(404, "Payslip not found")
-    if payslip.get("created_at") and isinstance(payslip["created_at"], datetime):
-        payslip["created_at"] = payslip["created_at"].strftime("%Y-%m-%d %H:%M:%S")
-    html = render_template("payslip.html", payslip=payslip)
+
+    # Build a company dict from config with sensible defaults
+    cfg = current_app.config
+    company = {
+        "name": cfg.get("COMPANY_NAME", "KePay Payroll Manager"),
+        "address": cfg.get("COMPANY_ADDRESS", ""),
+        "contact": cfg.get("COMPANY_CONTACT", ""),
+        "tax_pin": cfg.get("COMPANY_TAX_PIN", ""),
+        "hr_contact": cfg.get("COMPANY_HR_CONTACT", ""),
+    }
+
+    # Safe filename
+    safe_code = "".join(c for c in str(payslip.get("employee_code", "")) if c.isalnum() or c in ("-", "_")).strip() or "employee"
+    filename = f"payslip_{safe_code}_{payslip_id}.pdf"
+
+    html = render_template("payslip.html", payslip=payslip, company=company)
     pdf_io = BytesIO()
     HTML(string=html, base_url=request.url_root).write_pdf(pdf_io)
     pdf_io.seek(0)
-    filename = f"payslip_{payslip['employee_code']}_{payslip_id}.pdf"
     return send_file(pdf_io, mimetype="application/pdf", as_attachment=True, download_name=filename)
+
+
+import sqlite3
+from datetime import datetime
+
+def _fetch_payslip(payslip_id):
+    """
+    Return a dict with payslip columns plus employee_code, first_name, last_name, email, period_label.
+    Normalizes datetime fields to strings.
+    """
+    try:
+        conn = get_conn()
+    except Exception as e:
+        logger.exception("DB connection failed: %s", e)
+        return None
+
+    try:
+        if DB_TYPE == "sqlite":
+            conn.row_factory = sqlite3.Row
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT p.*,
+                       COALESCE(e.employee_code, '') AS employee_code,
+                       COALESCE(e.first_name, '') AS first_name,
+                       COALESCE(e.last_name, '') AS last_name,
+                       COALESCE(e.email, '') AS email,
+                       COALESCE(pp.period_label, '') AS period_label
+                FROM payslips p
+                LEFT JOIN employees e ON p.employee_id = e.id
+                LEFT JOIN payroll_periods pp ON p.payroll_period_id = pp.id
+                WHERE p.id = ?
+                """,
+                (payslip_id,)
+            )
+            row = cur.fetchone()
+            cur.close()
+            if not row:
+                return None
+            result = dict(row)
+
+        else:
+            cur = conn.cursor(dictionary=True)
+            cur.execute(
+                """
+                SELECT p.*,
+                       COALESCE(e.employee_code, '') AS employee_code,
+                       COALESCE(e.first_name, '') AS first_name,
+                       COALESCE(e.last_name, '') AS last_name,
+                       COALESCE(e.email, '') AS email,
+                       COALESCE(pp.period_label, '') AS period_label
+                FROM payslips p
+                LEFT JOIN employees e ON p.employee_id = e.id
+                LEFT JOIN payroll_periods pp ON p.payroll_period_id = pp.id
+                WHERE p.id = %s
+                """,
+                (payslip_id,)
+            )
+            row = cur.fetchone()
+            cur.close()
+            if DB_TYPE != "sqlite":
+                conn.close()
+            if not row:
+                return None
+            result = row
+
+        # Normalize datetimes to strings for template safety
+        for k in ("created_at", "updated_at"):
+            v = result.get(k)
+            if isinstance(v, datetime):
+                result[k] = v.strftime("%Y-%m-%d %H:%M:%S")
+
+        # Ensure deduction fields exist (defaults to 0.0)
+        for fld in ("gross", "paye", "shif", "nssf", "housing_levy", "net_pay"):
+            if fld not in result or result.get(fld) is None:
+                result[fld] = 0.0
+
+        # Ensure employee fields exist
+        result.setdefault("employee_code", "")
+        result.setdefault("first_name", "")
+        result.setdefault("last_name", "")
+        result.setdefault("email", "")
+        result.setdefault("period_label", "")
+
+        return result
+
+    except Exception as e:
+        logger.exception("Error fetching payslip %s: %s", payslip_id, e)
+        try:
+            if DB_TYPE != "sqlite":
+                conn.close()
+        except Exception:
+            pass
+        return None
+
+
 
 
 @app.route("/api/dashboard/data")
@@ -1829,6 +2050,70 @@ os.makedirs(REPORTS_DIR, exist_ok=True)
 #     except Exception as e:
 #         logger.exception("Failed to export CSV: %s", e)
 #         return jsonify({"ok": False, "error": "Server error"}), 500
+
+# paste into your app.py (below imports). Assumes DB_TYPE and get_conn() exist.
+from flask import request, jsonify
+from payroll_utils import compute_statutory_deductions
+
+@app.route("/api/payslips/create", methods=["POST"])
+def api_create_payslip():
+    """
+    JSON body: { "employee_id": int, "basic_salary": number, "payroll_period_id": int|null }
+    Returns created payslip row or error.
+    """
+    try:
+        data = request.get_json(force=True)
+        employee_id = int(data.get("employee_id") or 0)
+        basic_salary = float(data.get("basic_salary") or 0.0)
+        payroll_period_id = data.get("payroll_period_id")  # may be None
+
+        if employee_id <= 0 or basic_salary <= 0:
+            return jsonify(ok=False, error="employee_id and basic_salary must be provided and > 0"), 400
+
+        # compute deductions
+        ded = compute_statutory_deductions(basic_salary)
+
+        # insert into DB
+        conn = get_conn()
+        if DB_TYPE == "sqlite":
+            cur = conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO payslips
+                (employee_id, payroll_period_id, gross, paye, shif, nssf, housing_levy, net_pay, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+                """,
+                (employee_id, payroll_period_id, ded["basic_salary"], ded["paye"], ded["shif"],
+                 ded["nssf"], ded["housing_levy"], ded["net_pay"])
+            )
+            new_id = cur.lastrowid
+            conn.commit()
+            cur.close()
+        else:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO payslips
+                (employee_id, payroll_period_id, gross, paye, shif, nssf, housing_levy, net_pay, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                """,
+                (employee_id, payroll_period_id, ded["basic_salary"], ded["paye"], ded["shif"],
+                 ded["nssf"], ded["housing_levy"], ded["net_pay"])
+            )
+            conn.commit()
+            new_id = cur.lastrowid or None
+            cur.close()
+            if DB_TYPE != "sqlite":
+                conn.close()
+
+        # return the computed values and id
+        result = {"id": new_id, **ded, "employee_id": employee_id, "payroll_period_id": payroll_period_id}
+        logger.info("Created payslip %s for employee %s: %s", new_id, employee_id, ded)
+        return jsonify(ok=True, payslip=result), 201
+
+    except Exception as e:
+        logger.exception("Error creating payslip: %s", e)
+        return jsonify(ok=False, error=str(e)), 500
 
 
 
